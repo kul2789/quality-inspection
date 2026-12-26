@@ -43,9 +43,6 @@ Open **http://localhost:5173**. The seed adds demo users, three batches and ten 
 inspections, so the dashboard has data right away. The AI provider defaults to a **mock**, so
 no API key is needed to try it (see [Using the real AI model](#using-the-real-ai-model)).
 
-For a production-style run: `npm run build`, then `npm start -w @qi/api` (serves the API) and
-serve `apps/web/dist` behind any static server that proxies `/api` to port 3000.
-
 ### Configuration (`apps/api/.env`)
 
 | Variable               | Default                 | Purpose                                                   |
@@ -137,7 +134,7 @@ npm run test:unit         # unit + web only, no database (this is what the pre-c
 npm run test:integration  # API against a real Postgres
 ```
 
-About 170 tests. The main areas are:
+180+ tests. The main areas are:
 
 - **Defect-type validation**: `apps/api/src/ai/parse-output.test.ts`. Valid answers, our label
   variants, and rejected cases: unknown categories, synonyms like "none", prose, prose-wrapped

@@ -7,7 +7,7 @@ import {
   type InspectionDto,
   type PredictionDto,
 } from '@qi/shared';
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { ApiError } from '../api/client';
 import { useBatches, useCreateInspection, useCreatePrediction } from '../api/hooks';
@@ -81,7 +81,6 @@ function UnitForm({
 }) {
   const [file, setFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
-  const previewUrl = useObjectUrl(file);
   const predict = useCreatePrediction();
 
   const onFile = (selected: File | undefined) => {
@@ -104,9 +103,9 @@ function UnitForm({
     <div className="inspect-grid">
       <div className="card">
         <h2>1. Photo of the unit</h2>
-        {previewUrl ? (
+        {file ? (
           <>
-            <img src={previewUrl} alt="Unit being inspected" className="preview" />
+            <FilePreview file={file} />
             <button type="button" className="link-button" onClick={onReset}>
               Use a different photo
             </button>
@@ -291,9 +290,17 @@ function SavedSummary({ inspection, onNext }: { inspection: InspectionDto; onNex
   );
 }
 
-/** Object URL for a local file preview, revoked when the file changes or on unmount. */
-function useObjectUrl(file: File | null): string | null {
-  const url = useMemo(() => (file ? URL.createObjectURL(file) : null), [file]);
-  useEffect(() => () => void (url && URL.revokeObjectURL(url)), [url]);
-  return url;
+/**
+ * Local preview of the chosen file. The object URL is created and revoked in one effect, so
+ * every run of the effect gets a live URL (same approach as AuthImage).
+ */
+function FilePreview({ file }: { file: File }) {
+  const imgRef = useRef<HTMLImageElement>(null);
+  useEffect(() => {
+    if (!imgRef.current) return;
+    const url = URL.createObjectURL(file);
+    imgRef.current.src = url;
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+  return <img ref={imgRef} alt="Unit being inspected" className="preview" />;
 }
