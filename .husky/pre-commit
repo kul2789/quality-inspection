@@ -1,0 +1,9 @@
+# Runs before every commit. Any failing step blocks the commit.
+# 1. Lint + format the staged files
+npx lint-staged
+# 2. Type-check every workspace
+npm run typecheck
+# 3. Unit test suite (no database needed)
+npm run test:unit
+# 4. Dependency / security scan
+npm run audit

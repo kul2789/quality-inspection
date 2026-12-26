@@ -1,0 +1,9 @@
+**/node_modules
+**/dist
+**/.env
+**/uploads
+apps/api/src/generated
+.git
+.husky
+*.rtf
+DISCUSSION_NOTES.md

@@ -1,0 +1,102 @@
+// Data model. Constraints Prisma can't express (CHECKs) live in the migration SQL.
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  QUALITY_ENGINEER
+  SUPERVISOR
+}
+
+enum DefectType {
+  SCRATCH
+  DENT
+  PAINT_ISSUE
+  MISSING_COMPONENT
+  NO_DEFECT
+}
+
+enum PredictionStatus {
+  success
+  invalid_output
+  error
+}
+
+model User {
+  id   String @id @default(uuid()) @db.Uuid
+  name String
+  role Role
+
+  predictions AiPrediction[]
+  inspections Inspection[]
+
+  @@map("users")
+}
+
+model Batch {
+  id             String   @id @default(uuid()) @db.Uuid
+  code           String   @unique
+  productName    String   @map("product_name")
+  productionLine String   @map("production_line")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  inspections Inspection[]
+
+  @@map("batches")
+}
+
+/// One row per AI call, failed calls included.
+model AiPrediction {
+  id               String           @id @default(uuid()) @db.Uuid
+  /// StorageService key, never a path or URL
+  imageRef         String           @map("image_ref")
+  provider         String
+  model            String
+  status           PredictionStatus
+  /// Set only when status = success
+  parsedDefectType DefectType?      @map("parsed_defect_type")
+  confidence       Float?
+  /// Raw model output, kept for debugging/audit. Never returned by the API.
+  rawResponse      Json?            @map("raw_response")
+  errorMessage     String?          @map("error_message")
+  latencyMs        Int              @map("latency_ms")
+  createdById      String           @map("created_by") @db.Uuid
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz
+
+  createdBy  User        @relation(fields: [createdById], references: [id])
+  inspection Inspection?
+
+  @@map("ai_predictions")
+}
+
+/// The engineer's final decision. Exactly one per prediction.
+model Inspection {
+  id                    String      @id @default(uuid()) @db.Uuid
+  batchId               String      @map("batch_id") @db.Uuid
+  aiPredictionId        String      @unique @map("ai_prediction_id") @db.Uuid
+  /// Copied from the prediction so a CHECK can tie it to was_overridden. NULL when the AI failed.
+  aiSuggestedDefectType DefectType? @map("ai_suggested_defect_type")
+  finalDefectType       DefectType  @map("final_defect_type")
+  /// NULL when there was no AI suggestion to accept or override.
+  wasOverridden         Boolean?    @map("was_overridden")
+  comments              String?     @db.VarChar(1000)
+  inspectorId           String      @map("inspector_id") @db.Uuid
+  inspectedAt           DateTime    @default(now()) @map("inspected_at") @db.Timestamptz
+
+  batch        Batch        @relation(fields: [batchId], references: [id])
+  aiPrediction AiPrediction @relation(fields: [aiPredictionId], references: [id])
+  inspector    User         @relation(fields: [inspectorId], references: [id])
+
+  @@index([batchId])
+  @@index([finalDefectType])
+  @@index([inspectedAt(sort: Desc)])
+  @@map("inspections")
+}
