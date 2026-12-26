@@ -1,6 +1,6 @@
 import { USER_ID_HEADER } from '@qi/shared';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useRef } from 'react';
 import { getApiUser } from '../api/client';
 
 /**
@@ -26,10 +26,19 @@ export function AuthImage({
     staleTime: Infinity, // photos never change
   });
 
-  const url = useMemo(() => (blob ? URL.createObjectURL(blob) : null), [blob]);
-  useEffect(() => () => void (url && URL.revokeObjectURL(url)), [url]);
+  const imgRef = useRef<HTMLImageElement>(null);
+
+  // Create and revoke the object URL inside one effect, so each mount gets its own live URL.
+  // (A memoised URL breaks when an effect re-runs, e.g. under StrictMode: it gets revoked
+  // and never recreated, and a cached photo then shows as broken.)
+  useEffect(() => {
+    if (!blob || !imgRef.current) return;
+    const url = URL.createObjectURL(blob);
+    imgRef.current.src = url;
+    return () => URL.revokeObjectURL(url);
+  }, [blob]);
 
   if (isError) return <div className={`${className ?? ''} image-placeholder`}>No image</div>;
-  if (!url) return <div className={`${className ?? ''} image-placeholder`} aria-busy="true" />;
-  return <img src={url} alt={alt} className={className} />;
+  if (!blob) return <div className={`${className ?? ''} image-placeholder`} aria-busy="true" />;
+  return <img ref={imgRef} alt={alt} className={className} />;
 }

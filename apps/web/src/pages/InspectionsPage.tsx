@@ -1,9 +1,15 @@
-import { DEFECT_TYPES, type DefectType, type InspectionResult } from '@qi/shared';
+import {
+  DEFECT_TYPES,
+  type DefectType,
+  type InspectionDto,
+  type InspectionResult,
+} from '@qi/shared';
 import { useState } from 'react';
 import { useInspections } from '../api/hooks';
 import { AuthImage } from '../components/AuthImage';
 import { BatchSelect } from '../components/BatchSelect';
 import { ErrorMessage } from '../components/ErrorMessage';
+import { PhotoViewer } from '../components/PhotoViewer';
 import { ResultBadge } from '../components/ResultBadge';
 import { defectLabel, formatConfidence, formatDateTime } from '../lib/format';
 
@@ -14,6 +20,7 @@ export function InspectionsPage() {
   const [batchId, setBatchId] = useState('');
   const [result, setResult] = useState<InspectionResult | ''>('');
   const [page, setPage] = useState(1);
+  const [viewing, setViewing] = useState<InspectionDto | null>(null);
 
   const { data, isLoading, isError, error, isFetching } = useInspections({
     defectType: defectType || undefined,
@@ -111,7 +118,14 @@ export function InspectionsPage() {
                 {data.items.map((item) => (
                   <tr key={item.id}>
                     <td>
-                      <AuthImage src={item.imageUrl} alt="Inspected unit" className="thumb" />
+                      <button
+                        type="button"
+                        className="thumb-button"
+                        onClick={() => setViewing(item)}
+                        aria-label={`View photo: ${defectLabel(item.finalDefectType)}, ${formatDateTime(item.inspectedAt)}`}
+                      >
+                        <AuthImage src={item.imageUrl} alt="Inspected unit" className="thumb" />
+                      </button>
                     </td>
                     <td>
                       <strong>{defectLabel(item.finalDefectType)}</strong>
@@ -166,6 +180,8 @@ export function InspectionsPage() {
           </div>
         </>
       )}
+
+      {viewing && <PhotoViewer inspection={viewing} onClose={() => setViewing(null)} />}
     </section>
   );
 }

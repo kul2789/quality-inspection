@@ -313,7 +313,7 @@ denominator shows "—", never 0% or NaN.
   inside the image, and the sample prompt-injection image was still classified correctly. That
   can't be guaranteed, which is why a human confirms every result.
 - **Abuse limits:** 60 AI calls per user per hour, a 100 KB JSON body limit, and `helmet`
-  security headers. API keys and the auth header are redacted from logs.
+  security headers. Request logs use an allowlist (method, URL, status), so headers such as cookies, the auth header and API keys never reach the logs.
 
 ## Known limitations and shortcuts
 

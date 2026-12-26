@@ -76,3 +76,36 @@ describe('InspectionsPage AI result filter', () => {
     });
   });
 });
+
+describe('InspectionsPage photo viewer', () => {
+  it('opens a large photo with details, and closes on Escape', async () => {
+    fakeApi({
+      'GET /api/inspections': {
+        items: [
+          item('1', {
+            finalDefectType: 'PAINT_ISSUE',
+            wasOverridden: true,
+            comments: 'Chipped paint',
+          }),
+        ],
+        page: 1,
+        pageSize: 20,
+        total: 1,
+      },
+      'GET /api/predictions/p-1/image': () =>
+        new Response('x', { headers: { 'Content-Type': 'image/jpeg' } }),
+    });
+    renderApp('/inspections');
+
+    await userEvent.click(await screen.findByRole('button', { name: /View photo: Paint Issue/ }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Inspection photo' });
+    expect(dialog).toHaveTextContent('AI: Dent');
+    expect(dialog).toHaveTextContent('Chipped paint');
+    expect(await screen.findByAltText('Inspected unit, full size')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus();
+
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+});

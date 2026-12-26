@@ -5,7 +5,7 @@ import type { DefectClassifier } from './ai/index.js';
 import type { PrismaClient } from './db/client.js';
 import { authenticate } from './http/auth.js';
 import { errorHandler, notFoundHandler } from './http/error-handler.js';
-import type { Logger } from './lib/logger.js';
+import { httpLogSerializers, type Logger } from './lib/logger.js';
 import { batchesRouter } from './modules/batches/batches.routes.js';
 import { dashboardRouter } from './modules/dashboard/dashboard.routes.js';
 import { DashboardService } from './modules/dashboard/dashboard.service.js';
@@ -33,7 +33,7 @@ export function createApp(deps: AppDeps): Express {
   const app = express();
   app.disable('x-powered-by');
   app.use(helmet());
-  app.use(pinoHttp({ logger }));
+  app.use(pinoHttp({ logger, serializers: httpLogSerializers }));
   app.use(express.json({ limit: '100kb' }));
 
   // Public

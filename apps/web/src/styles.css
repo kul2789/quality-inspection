@@ -446,6 +446,20 @@ tbody tr:last-child td {
   display: block;
 }
 
+.thumb-button {
+  padding: 0;
+  border: none;
+  background: none;
+  border-radius: 4px;
+  cursor: zoom-in;
+}
+
+.thumb-button:hover .thumb,
+.thumb-button:focus-visible .thumb {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 .image-placeholder {
   background: var(--surface-2);
   font-size: 11px;
@@ -616,4 +630,52 @@ tbody tr:last-child td {
 .matrix .agreement {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Photo viewer ---------- */
+.viewer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgb(0 0 0 / 0.65);
+}
+
+.viewer {
+  width: min(900px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.viewer-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.viewer-close {
+  margin-left: auto;
+}
+
+.viewer-image {
+  width: 100%;
+  max-height: 70vh;
+  object-fit: contain;
+  border-radius: 6px;
+  background: var(--surface-2);
+}
+
+.viewer-image.image-placeholder {
+  min-height: 300px;
+}
+
+.viewer-comments {
+  margin: 0;
+  white-space: pre-wrap;
 }
