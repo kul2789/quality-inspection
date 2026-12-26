@@ -14,8 +14,7 @@ Testing Library.
 
 ## Contents
 
-- [Quick start (Docker)](#quick-start-docker)
-- [Local development (without Docker)](#local-development-without-docker)
+- [Setup and run](#setup-and-run)
 - [Using the real AI model](#using-the-real-ai-model) · [Model choice and cost](#model-choice-and-cost)
 - [Trying it out](#trying-it-out)
 - [Tests](#tests)
@@ -26,37 +25,26 @@ Testing Library.
 
 ---
 
-## Quick start (Docker)
-
-```bash
-docker compose up --build
-```
-
-Open **http://localhost:8080**. On first start, the database is migrated and seeded with demo
-users, three batches and ten demo inspections, so the dashboard has data. The AI provider
-defaults to a **mock**, so no API key is needed.
-
-To use the real model instead:
-
-```bash
-AI_PROVIDER=gemini GEMINI_API_KEY=your-key docker compose up --build
-```
-
-## Local development (without Docker)
+## Setup and run
 
 Requirements: **Node 22.12+** and **PostgreSQL** (14+).
 
 ```bash
 nvm use                                   # reads .nvmrc (Node 22)
 npm install                               # also builds packages/shared and generates the Prisma client
-cp apps/api/.env.example apps/api/.env    # then set DATABASE_URL and TEST_DATABASE_URL
+createdb quality_inspection && createdb quality_inspection_test
+cp apps/api/.env.example apps/api/.env    # then adjust DATABASE_URL / TEST_DATABASE_URL if needed
 npm run db:deploy -w @qi/api              # apply migrations
 npm run db:seed -w @qi/api                # demo users, batches and demo inspections
 npm run dev                               # API on :3000, web on http://localhost:5173
 ```
 
-The URLs in `.env.example` match `docker compose up db`, which starts only Postgres, on port
-**5433**, and also creates the `quality_inspection_test` database used by the integration tests.
+Open **http://localhost:5173**. The seed adds demo users, three batches and ten demo
+inspections, so the dashboard has data right away. The AI provider defaults to a **mock**, so
+no API key is needed to try it (see [Using the real AI model](#using-the-real-ai-model)).
+
+For a production-style run: `npm run build`, then `npm start -w @qi/api` (serves the API) and
+serve `apps/web/dist` behind any static server that proxies `/api` to port 3000.
 
 ### Configuration (`apps/api/.env`)
 
@@ -351,5 +339,4 @@ apps/api      Express API, Prisma schema + migrations, seed, tests (src/**/*.tes
 apps/web      React app (pages, components, tests)
 packages/shared  Zod enums, request schemas, DTO types
 samples/      synthetic test photos
-docker-compose.yml, apps/*/Dockerfile, apps/web/nginx.conf
 ```

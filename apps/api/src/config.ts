@@ -44,7 +44,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   return result.data;
 }
 
-/** Local dev convenience: load apps/api/.env if present. Docker passes real env vars. */
+/** Local dev convenience: load apps/api/.env if present. */
 export function loadDotEnv(path = '.env'): void {
   if (existsSync(path)) process.loadEnvFile(path);
 }
