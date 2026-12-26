@@ -1,4 +1,4 @@
-import type { DashboardDto, RejectingDefectType } from '@qi/shared';
+import type { AiVsFinalCell, DashboardDto, RejectingDefectType } from '@qi/shared';
 
 /** Raw counts from the DB; all KPI math happens in `computeKpis`, so it can be unit-tested. */
 export interface InspectionCounts {
@@ -9,6 +9,7 @@ export interface InspectionCounts {
   /** Inspections that had an AI suggestion at all (was_overridden IS NOT NULL). */
   aiEvaluated: number;
   byDefectType: Record<RejectingDefectType, number>;
+  aiVsFinal: AiVsFinalCell[];
 }
 
 /**
@@ -33,6 +34,7 @@ export function computeKpis(counts: InspectionCounts, batchId: string | null): D
     aiAcceptedCount: counts.accepted,
     aiEvaluatedCount: counts.aiEvaluated,
     byDefectType: counts.byDefectType,
+    aiVsFinal: counts.aiVsFinal,
   };
 }
 

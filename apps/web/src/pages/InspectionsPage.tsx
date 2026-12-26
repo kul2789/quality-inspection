@@ -1,4 +1,4 @@
-import { DEFECT_TYPES, type DefectType } from '@qi/shared';
+import { DEFECT_TYPES, type DefectType, type InspectionResult } from '@qi/shared';
 import { useState } from 'react';
 import { useInspections } from '../api/hooks';
 import { AuthImage } from '../components/AuthImage';
@@ -12,11 +12,13 @@ const PAGE_SIZE = 20;
 export function InspectionsPage() {
   const [defectType, setDefectType] = useState<DefectType | ''>('');
   const [batchId, setBatchId] = useState('');
+  const [result, setResult] = useState<InspectionResult | ''>('');
   const [page, setPage] = useState(1);
 
   const { data, isLoading, isError, error, isFetching } = useInspections({
     defectType: defectType || undefined,
     batchId: batchId || undefined,
+    result: result || undefined,
     page,
     pageSize: PAGE_SIZE,
   });
@@ -49,6 +51,22 @@ export function InspectionsPage() {
           </select>
         </div>
         <div className="field">
+          <label htmlFor="filter-result">AI result</label>
+          <select
+            id="filter-result"
+            value={result}
+            onChange={(e) => {
+              setResult(e.target.value as InspectionResult | '');
+              setPage(1);
+            }}
+          >
+            <option value="">All</option>
+            <option value="accepted">Accepted</option>
+            <option value="overridden">Overridden</option>
+            <option value="manual">Manual (AI failed)</option>
+          </select>
+        </div>
+        <div className="field">
           <label htmlFor="filter-batch">Batch</label>
           <BatchSelect
             id="filter-batch"
@@ -67,7 +85,9 @@ export function InspectionsPage() {
 
       {data && data.total === 0 && (
         <div className="empty">
-          {defectType || batchId ? 'No inspections match these filters.' : 'No inspections yet.'}
+          {defectType || batchId || result
+            ? 'No inspections match these filters.'
+            : 'No inspections yet.'}
         </div>
       )}
 

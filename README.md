@@ -282,8 +282,8 @@ Errors look like `{ "error": { "code", "message", "details"? } }`.
 | POST   | `/api/predictions`           | QE         | multipart `image` (jpg/png/webp ≤ 5 MB). **201 even if the AI failed** (`status: error \| invalid_output`) |
 | GET    | `/api/predictions/:id/image` | both roles | photo bytes                                                                                                |
 | POST   | `/api/inspections`           | QE         | `{ predictionId, batchId, finalDefectType, comments? }`                                                    |
-| GET    | `/api/inspections`           | both roles | `?defectType=&batchId=&page=&pageSize=` (max 100), newest first                                            |
-| GET    | `/api/dashboard`             | both roles | `?batchId=` (omit for all batches)                                                                         |
+| GET    | `/api/inspections`           | both roles | `?defectType=&result=accepted\|overridden\|manual&batchId=&page=&pageSize=` (max 100), newest first        |
+| GET    | `/api/dashboard`             | both roles | `?batchId=` (omit for all batches); KPIs + breakdown + AI-vs-final matrix                                  |
 
 Status codes: 400 `VALIDATION_ERROR` / `INVALID_FILE`, 401 `UNAUTHENTICATED`, 403 `FORBIDDEN`,
 404 `NOT_FOUND`, 409 `ALREADY_INSPECTED`, 429 `RATE_LIMITED`, 500 `INTERNAL_ERROR` (no internals
@@ -298,6 +298,14 @@ leaked).
 | Defect rate        | Rejected ÷ **Total inspected**                                                        |
 | AI acceptance rate | inspections with `was_overridden = false` ÷ inspections **that had an AI suggestion** |
 | Defect breakdown   | rejected count per defect type, including types with zero                             |
+
+**AI suggestion vs final call (bonus).** The dashboard also shows a matrix of the AI's
+suggestion against the engineer's final type, with an "agreed" rate for each suggestion
+and the most common correction. This makes the override data useful: it shows _where_ the
+model is wrong, for example "when it says Dent, engineers often change it to Paint Issue". It
+comes from the same data as the KPIs, read in the same repeatable-read transaction, so the two
+always agree. The inspection list can also be filtered by AI result (accepted / overridden /
+manual) to review the corrections themselves.
 
 **Assumption:** if the AI failed, the engineer had nothing to accept or override. Those
 inspections still count for the defect rate, but they are left out of the acceptance rate's

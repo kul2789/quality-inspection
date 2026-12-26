@@ -59,3 +59,20 @@ describe('InspectionsPage', () => {
     expect(await screen.findByText('No inspections match these filters.')).toBeInTheDocument();
   });
 });
+
+describe('InspectionsPage AI result filter', () => {
+  it('sends result=overridden', async () => {
+    fakeApi({ 'GET /api/inspections': { items: [], page: 1, pageSize: 20, total: 0 } });
+    renderApp('/inspections');
+    await screen.findByText('No inspections yet.');
+
+    await userEvent.selectOptions(screen.getByLabelText('AI result'), 'overridden');
+
+    await waitFor(() => {
+      const urls = (globalThis.fetch as unknown as { mock: { calls: [string][] } }).mock.calls.map(
+        (c) => c[0],
+      );
+      expect(urls.some((u) => u.includes('result=overridden'))).toBe(true);
+    });
+  });
+});

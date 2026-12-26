@@ -61,10 +61,17 @@ describe('ListInspectionsQuerySchema', () => {
     });
   });
 
-  it.each([{ pageSize: '101' }, { page: '0' }, { defectType: 'CRACK' }, { batchId: 'abc' }])(
-    'rejects %j',
-    (query) => {
-      expect(ListInspectionsQuerySchema.safeParse(query).success).toBe(false);
-    },
-  );
+  it('accepts the AI result filter', () => {
+    expect(ListInspectionsQuerySchema.parse({ result: 'overridden' }).result).toBe('overridden');
+  });
+
+  it.each([
+    { pageSize: '101' },
+    { page: '0' },
+    { defectType: 'CRACK' },
+    { batchId: 'abc' },
+    { result: 'rejected' },
+  ])('rejects %j', (query) => {
+    expect(ListInspectionsQuerySchema.safeParse(query).success).toBe(false);
+  });
 });

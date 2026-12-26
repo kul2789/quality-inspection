@@ -567,3 +567,53 @@ tbody tr:last-child td {
     gap: 8px;
   }
 }
+
+.dashboard-grid {
+  display: grid;
+  gap: 16px;
+}
+
+.matrix-wrap {
+  overflow-x: auto;
+}
+
+.matrix {
+  font-size: 13px;
+  border-collapse: separate;
+  border-spacing: 2px; /* surface gap between cells */
+}
+
+.matrix th,
+.matrix td {
+  border: none;
+  padding: 6px 8px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.matrix thead th {
+  background: none;
+}
+
+.matrix tbody th {
+  text-align: left;
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.matrix .cell {
+  min-width: 64px;
+  border-radius: 4px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.matrix .cell-diagonal {
+  outline: 2px solid var(--text-secondary);
+  outline-offset: -2px;
+}
+
+.matrix .agreement {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}

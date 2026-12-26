@@ -54,7 +54,27 @@ describe('GET /api/dashboard', () => {
       aiAcceptedCount: 8,
       aiEvaluatedCount: 10,
       byDefectType: { SCRATCH: 1, DENT: 2, PAINT_ISSUE: 1, MISSING_COMPONENT: 0 },
+      aiVsFinal: [
+        { aiSuggested: 'SCRATCH', final: 'SCRATCH', count: 1 },
+        { aiSuggested: 'DENT', final: 'DENT', count: 2 },
+        { aiSuggested: 'DENT', final: 'PAINT_ISSUE', count: 1 },
+        { aiSuggested: 'DENT', final: 'NO_DEFECT', count: 1 },
+        { aiSuggested: 'NO_DEFECT', final: 'NO_DEFECT', count: 5 },
+      ],
     });
+  });
+
+  it('the AI-vs-final matrix leaves out AI failures and adds up to the AI-evaluated count', async () => {
+    await inspect('dent.png', 'DENT');
+    await inspect('dent.png', 'SCRATCH');
+    await inspect('ai-error.png', 'SCRATCH');
+
+    const res = await ctx.as(ENGINEER).get('/api/dashboard');
+    const cells: { count: number }[] = res.body.aiVsFinal;
+    expect(cells.reduce((sum, c) => sum + c.count, 0)).toBe(res.body.aiEvaluatedCount);
+    expect(res.body.aiVsFinal).toEqual(
+      expect.arrayContaining([{ aiSuggested: 'DENT', final: 'SCRATCH', count: 1 }]),
+    );
   });
 
   it('excludes AI-failed inspections from the acceptance rate only', async () => {

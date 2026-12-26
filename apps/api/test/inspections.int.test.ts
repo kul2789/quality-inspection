@@ -259,6 +259,33 @@ describe('GET /api/inspections', () => {
     });
   });
 
+  it.each([
+    ['accepted', 'DENT'],
+    ['overridden', 'PAINT_ISSUE'],
+    ['manual', 'SCRATCH'],
+  ])('filters by AI result = %s', async (result, expectedFinal) => {
+    await inspect('dent.png', 'DENT'); // accepted
+    await inspect('dent.png', 'PAINT_ISSUE'); // overridden
+    await inspect('ai-error.png', 'SCRATCH'); // manual
+
+    const res = await ctx.as(SUPERVISOR).get(`/api/inspections?result=${result}`);
+    expect(res.body.total).toBe(1);
+    expect(res.body.items[0].finalDefectType).toBe(expectedFinal);
+  });
+
+  it('combines filters', async () => {
+    await inspect('dent.png', 'PAINT_ISSUE');
+    await inspect('scratch.png', 'DENT');
+    await inspect('dent.png', 'DENT');
+
+    const res = await ctx.as(ENGINEER).get('/api/inspections?result=overridden&defectType=DENT');
+    expect(res.body.total).toBe(1);
+    expect(res.body.items[0]).toMatchObject({
+      aiSuggestedDefectType: 'SCRATCH',
+      finalDefectType: 'DENT',
+    });
+  });
+
   it('filters by batch', async () => {
     await inspect('dent.png', 'DENT', 'BATCH-001');
     await inspect('dent.png', 'DENT', 'BATCH-002');
@@ -286,12 +313,16 @@ describe('GET /api/inspections', () => {
     expect(res.body).toEqual({ items: [], page: 1, pageSize: 20, total: 0 });
   });
 
-  it.each(['defectType=CRACK', 'batchId=nope', 'pageSize=500', 'page=0', 'sort=asc'])(
-    'rejects an invalid query (%s)',
-    async (qs) => {
-      const res = await ctx.as(ENGINEER).get(`/api/inspections?${qs}`);
-      expect(res.status).toBe(400);
-      expect(res.body.error.code).toBe('VALIDATION_ERROR');
-    },
-  );
+  it.each([
+    'defectType=CRACK',
+    'batchId=nope',
+    'pageSize=500',
+    'page=0',
+    'sort=asc',
+    'result=maybe',
+  ])('rejects an invalid query (%s)', async (qs) => {
+    const res = await ctx.as(ENGINEER).get(`/api/inspections?${qs}`);
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+  });
 });

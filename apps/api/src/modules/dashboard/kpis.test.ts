@@ -12,6 +12,7 @@ describe('computeKpis', () => {
       accepted: 8,
       aiEvaluated: 10,
       byDefectType: { SCRATCH: 1, DENT: 2, PAINT_ISSUE: 1, MISSING_COMPONENT: 0 },
+      aiVsFinal: [{ aiSuggested: 'DENT', final: 'PAINT_ISSUE', count: 1 }],
     };
     expect(computeKpis(counts, null)).toEqual({
       batchId: null,
@@ -23,12 +24,20 @@ describe('computeKpis', () => {
       aiAcceptedCount: 8,
       aiEvaluatedCount: 10,
       byDefectType: { SCRATCH: 1, DENT: 2, PAINT_ISSUE: 1, MISSING_COMPONENT: 0 },
+      aiVsFinal: [{ aiSuggested: 'DENT', final: 'PAINT_ISSUE', count: 1 }],
     });
   });
 
   it('uses total inspected (not passed) as the defect-rate denominator', () => {
     const kpis = computeKpis(
-      { total: 4, passed: 1, accepted: 4, aiEvaluated: 4, byDefectType: zeroBreakdown },
+      {
+        total: 4,
+        passed: 1,
+        accepted: 4,
+        aiEvaluated: 4,
+        byDefectType: zeroBreakdown,
+        aiVsFinal: [],
+      },
       null,
     );
     expect(kpis.defectRate).toBe(0.75);
@@ -37,7 +46,14 @@ describe('computeKpis', () => {
   it('leaves AI-failed inspections out of the acceptance rate, but not the defect rate', () => {
     // 10 inspections, 2 of them without an AI suggestion; of the 8 suggestions, 6 accepted.
     const kpis = computeKpis(
-      { total: 10, passed: 5, accepted: 6, aiEvaluated: 8, byDefectType: zeroBreakdown },
+      {
+        total: 10,
+        passed: 5,
+        accepted: 6,
+        aiEvaluated: 8,
+        byDefectType: zeroBreakdown,
+        aiVsFinal: [],
+      },
       null,
     );
     expect(kpis.defectRate).toBe(0.5);
@@ -47,7 +63,14 @@ describe('computeKpis', () => {
 
   it('returns null rates when there is nothing to divide by', () => {
     const empty = computeKpis(
-      { total: 0, passed: 0, accepted: 0, aiEvaluated: 0, byDefectType: zeroBreakdown },
+      {
+        total: 0,
+        passed: 0,
+        accepted: 0,
+        aiEvaluated: 0,
+        byDefectType: zeroBreakdown,
+        aiVsFinal: [],
+      },
       'batch-1',
     );
     expect(empty).toMatchObject({
@@ -59,7 +82,14 @@ describe('computeKpis', () => {
     });
 
     const allAiFailed = computeKpis(
-      { total: 3, passed: 3, accepted: 0, aiEvaluated: 0, byDefectType: zeroBreakdown },
+      {
+        total: 3,
+        passed: 3,
+        accepted: 0,
+        aiEvaluated: 0,
+        byDefectType: zeroBreakdown,
+        aiVsFinal: [],
+      },
       null,
     );
     expect(allAiFailed.defectRate).toBe(0);
@@ -69,7 +99,14 @@ describe('computeKpis', () => {
   it('handles all-accepted and all-overridden', () => {
     const all = (accepted: number) =>
       computeKpis(
-        { total: 5, passed: 5, accepted, aiEvaluated: 5, byDefectType: zeroBreakdown },
+        {
+          total: 5,
+          passed: 5,
+          accepted,
+          aiEvaluated: 5,
+          byDefectType: zeroBreakdown,
+          aiVsFinal: [],
+        },
         null,
       ).aiAcceptanceRate;
     expect(all(5)).toBe(1);

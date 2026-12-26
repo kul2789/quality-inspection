@@ -1,6 +1,7 @@
 import { REJECTING_DEFECT_TYPES, type DashboardDto } from '@qi/shared';
 import { useState } from 'react';
 import { useDashboard } from '../api/hooks';
+import { AiVsFinalMatrix } from '../components/AiVsFinalMatrix';
 import { BatchSelect } from '../components/BatchSelect';
 import { ErrorMessage } from '../components/ErrorMessage';
 import { defectLabel, formatPercent } from '../lib/format';
@@ -53,7 +54,10 @@ function Kpis({ data }: { data: DashboardDto }) {
         />
       </div>
 
-      <DefectBreakdown counts={data.byDefectType} />
+      <div className="dashboard-grid">
+        <DefectBreakdown counts={data.byDefectType} />
+        <AiVsFinalMatrix cells={data.aiVsFinal} />
+      </div>
     </>
   );
 }

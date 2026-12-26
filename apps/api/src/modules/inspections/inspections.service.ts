@@ -1,6 +1,7 @@
 import type {
   CreateInspectionBody,
   InspectionDto,
+  InspectionResult,
   ListInspectionsQuery,
   PageDto,
   UserDto,
@@ -10,6 +11,12 @@ import { Prisma } from '../../generated/prisma/client.js';
 import { AppError, notFound } from '../../http/errors.js';
 import { inspectionInclude, toInspectionDto } from './inspections.mapper.js';
 import { deriveOverride } from './override.js';
+
+const WAS_OVERRIDDEN_BY_RESULT: Record<InspectionResult, boolean | null> = {
+  accepted: false,
+  overridden: true,
+  manual: null, // the AI failed, nothing to accept or override
+};
 
 type ValidCreateBody = Omit<CreateInspectionBody, 'comments'> & { comments?: string | undefined };
 
@@ -66,6 +73,7 @@ export class InspectionsService {
     const where: Prisma.InspectionWhereInput = {
       ...(query.defectType ? { finalDefectType: query.defectType } : {}),
       ...(query.batchId ? { batchId: query.batchId } : {}),
+      ...(query.result ? { wasOverridden: WAS_OVERRIDDEN_BY_RESULT[query.result] } : {}),
     };
 
     const [rows, total] = await this.prisma.$transaction([

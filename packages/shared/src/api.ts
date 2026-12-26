@@ -30,8 +30,14 @@ export const CreateInspectionBodySchema = z.strictObject({
 });
 export type CreateInspectionBody = z.input<typeof CreateInspectionBodySchema>;
 
+/** How the engineer treated the AI: kept it, changed it, or classified manually (AI failed). */
+export const INSPECTION_RESULTS = ['accepted', 'overridden', 'manual'] as const;
+export const InspectionResultSchema = z.enum(INSPECTION_RESULTS);
+export type InspectionResult = z.infer<typeof InspectionResultSchema>;
+
 export const ListInspectionsQuerySchema = z.strictObject({
   defectType: DefectTypeSchema.optional(),
+  result: InspectionResultSchema.optional(),
   batchId: z.uuid().optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).default(20),
@@ -111,6 +117,17 @@ export interface DashboardDto {
   aiEvaluatedCount: number;
   /** Rejected units per defect type; every defect type is present, zeros included. */
   byDefectType: Record<RejectingDefectType, number>;
+  /**
+   * AI suggestion vs the engineer's final call, for inspections that had a suggestion.
+   * Only non-zero cells are listed. Diagonal = accepted, off-diagonal = corrections.
+   */
+  aiVsFinal: AiVsFinalCell[];
+}
+
+export interface AiVsFinalCell {
+  aiSuggested: DefectType;
+  final: DefectType;
+  count: number;
 }
 
 // ---------- Errors ----------
