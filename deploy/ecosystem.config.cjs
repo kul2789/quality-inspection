@@ -7,11 +7,13 @@ module.exports = {
     {
       name: 'quality-inspection',
       cwd: `${dir}/current/apps/api`,
-      script: 'dist/server.js',
-      // Our own Node 24 (installed by `deploy.sh setup`), not the system or root one.
-      interpreter: `${dir}/node/bin/node`,
+      // Our own Node 24 (installed by `deploy.sh setup`), started as a plain program
+      // (interpreter: 'none'). With a Node interpreter PM2 would first run its own wrapper
+      // from the daemon's install folder (/root/...), which the `ubuntu` user can't read.
+      script: `${dir}/node/bin/node`,
       // The server is small and shared: cap the heap and restart only this app if it grows.
-      node_args: '--max-old-space-size=256',
+      args: '--max-old-space-size=256 dist/server.js',
+      interpreter: 'none',
       max_memory_restart: '300M',
       uid: 'ubuntu',
       gid: 'ubuntu',

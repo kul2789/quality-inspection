@@ -53,12 +53,11 @@ healthy() {
   return 1
 }
 switch_to() { ln -sfn "releases/$1" "$DIR/current.tmp" && mv -Tf "$DIR/current.tmp" "$DIR/current"; }
+# Re-registers the app from the ecosystem file of the live release, so config changes apply.
+# Only this app is touched; the other PM2 apps keep running.
 restart_app() {
-  if pm2 describe "$APP" >/dev/null 2>&1; then
-    pm2 restart "$APP" --update-env >/dev/null
-  else
-    pm2 start "$DIR/current/deploy/ecosystem.config.cjs" --only "$APP" >/dev/null
-  fi
+  pm2 delete "$APP" >/dev/null 2>&1 || true
+  pm2 start "$DIR/current/deploy/ecosystem.config.cjs" --only "$APP" >/dev/null
 }
 '
 
@@ -107,10 +106,11 @@ EOF
 }
 
 cmd_deploy() {
-  local sha release stage bundle
+  local sha release bundle
   [[ -z "$(git status --porcelain)" || "${ALLOW_DIRTY:-}" == 1 ]] ||
     die "working tree has uncommitted changes (commit them, or ALLOW_DIRTY=1)"
   sha="$(git rev-parse --short HEAD)"
+  [[ -z "$(git status --porcelain)" ]] || sha="$sha-dirty"
   release="$(date +%Y%m%d-%H%M%S)-$sha"
 
   if [[ "${SKIP_CHECKS:-}" != 1 ]]; then
@@ -125,16 +125,25 @@ cmd_deploy() {
 
   log "Bundling release $release"
   stage="$(mktemp -d)"
-  trap 'rm -rf "$stage"' EXIT
+  trap 'rm -rf "${stage:-}"' EXIT # stage is global so the EXIT trap can see it
   mkdir -p "$stage/app/packages/shared" "$stage/app/apps/api" "$stage/app/apps/web" "$stage/app/deploy"
-  cp package.json package-lock.json "$stage/app/"
+  cp package-lock.json "$stage/app/"
+  # Root package.json with only the runtime workspaces: the web app ships as static files,
+  # so its dependencies (React etc.) are never installed on the server.
+  node -e '
+    const p = require("./package.json");
+    p.workspaces = ["packages/shared", "apps/api"];
+    for (const k of ["devDependencies", "scripts", "lint-staged"]) delete p[k];
+    require("fs").writeFileSync(process.argv[1], JSON.stringify(p, null, 2) + "\n");
+  ' "$stage/app/package.json"
   cp -R packages/shared/package.json packages/shared/dist "$stage/app/packages/shared/"
   cp -R apps/api/package.json apps/api/dist "$stage/app/apps/api/"
-  cp -R apps/web/package.json apps/web/dist "$stage/app/apps/web/"
+  cp -R apps/web/dist "$stage/app/apps/web/"
   cp deploy/ecosystem.config.cjs "$stage/app/deploy/"
   echo "$sha" >"$stage/app/REVISION"
   bundle="$stage/$release.tar.gz"
-  tar -czf "$bundle" -C "$stage/app" .
+  # No macOS metadata in the archive (GNU tar on the server warns about it).
+  COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata -czf "$bundle" -C "$stage/app" .
 
   log "Uploading ($(du -h "$bundle" | cut -f1))"
   scp -q "${SSH_OPTS[@]}" "$bundle" "$DEPLOY_SSH:$DEPLOY_DIR/releases/$release.tar.gz"
@@ -153,8 +162,7 @@ ln -s "\$DIR/shared/.env" "\$rel/apps/api/.env"
 # Production dependencies only. Scripts are skipped: the build already ran on the
 # deploying machine, and the Prisma client is compiled into apps/api/dist.
 (cd "\$rel" && PATH="\$DIR/node/bin:\$PATH" NODE_OPTIONS=--max-old-space-size=256 \
-  npm ci --omit=dev --ignore-scripts --no-audit --no-fund --loglevel=error \
-  --workspace @qi/api --workspace @qi/shared)
+  npm ci --omit=dev --omit=peer --ignore-scripts --no-audit --no-fund --loglevel=error)
 
 previous="\$(basename "\$(readlink "\$DIR/current" 2>/dev/null)" 2>/dev/null || true)"
 switch_to "\$RELEASE"
