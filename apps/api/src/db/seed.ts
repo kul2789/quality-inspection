@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { loadConfig, loadDotEnv } from '../config.js';
 import { logger } from '../lib/logger.js';
-import { LocalStorageService } from '../storage/local-storage.js';
+import { createStorage } from '../storage/index.js';
 import { createPrisma, type PrismaClient } from './client.js';
 import { seedDemoInspections } from './demo-inspections.js';
 import { SEED_BATCHES, SEED_USERS } from './seed-data.js';
@@ -26,11 +26,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   (async () => {
     await seed(prisma);
     if (process.env.SEED_DEMO_DATA !== 'false' && existsSync(samplesDir)) {
-      const added = await seedDemoInspections(
-        prisma,
-        new LocalStorageService(config.UPLOAD_DIR),
-        samplesDir,
-      );
+      const added = await seedDemoInspections(prisma, createStorage(config), samplesDir);
       logger.info({ added }, 'Demo inspections');
     }
     logger.info('Seed complete');

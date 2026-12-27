@@ -55,10 +55,44 @@ no API key is needed to try it (see [Using the real AI model](#using-the-real-ai
 | `AI_TIMEOUT_MS`        | `30000`                 | Overall budget per classification, retries included       |
 | `PREDICTIONS_PER_HOUR` | `60`                    | Per-user cap on AI calls                                  |
 | `MOCK_AI_DELAY_MS`     | `800`                   | Fake latency so the loading state is visible              |
-| `UPLOAD_DIR`           | `./uploads`             | Where photos are stored                                   |
+| `STORAGE_DRIVER`       | `local`                 | `local` (the `UPLOAD_DIR` folder) or `s3`                 |
+| `UPLOAD_DIR`           | `./uploads`             | Photo folder for `local`                                  |
+| `S3_BUCKET`            | (required for `s3`)     | Private bucket for photos                                 |
+| `AWS_REGION`           | (required for `s3`)     | The bucket's region, e.g. `ap-south-1`                    |
+| `S3_PREFIX`            | `photos/`               | Objects are stored as `<prefix><uuid>.<ext>`              |
 
 Config is validated with Zod at startup. A missing or invalid value stops the server with a
 readable message instead of failing later.
+
+### Photo storage on S3 (optional)
+
+Photos go through a `StorageService` interface, and the database stores only the key
+(`<uuid>.<ext>`), never a path or URL. Local disk is the default. To use S3:
+
+1. Create a **private** bucket in the same region as the server (Block Public Access on, default
+   encryption). Same-region traffic between EC2 and S3 is not billed for transfer.
+2. Give the server an **IAM role** (EC2 instance profile) with only this policy. No access keys
+   go in `.env`: the AWS SDK picks up the role's temporary credentials automatically.
+   ```json
+   {
+     "Version": "2012-10-17",
+     "Statement": [
+       {
+         "Effect": "Allow",
+         "Action": ["s3:PutObject", "s3:GetObject"],
+         "Resource": "arn:aws:s3:::<bucket>/photos/*"
+       }
+     ]
+   }
+   ```
+3. Set `STORAGE_DRIVER=s3`, `S3_BUCKET=<bucket>` and `AWS_REGION=<region>`, then restart. The
+   startup log shows `"storage":"s3"`.
+4. Photos already on disk keep their keys, so they can be copied over as they are:
+   `aws s3 sync apps/api/uploads/ s3://<bucket>/photos/`
+
+Uploads use a conditional write (`If-None-Match: *`), so an existing photo is never
+overwritten. A missing object returns 404, and any other S3 error (e.g. access denied) fails
+the request with a 500 and is logged.
 
 ## Using the real AI model
 
@@ -134,7 +168,7 @@ npm run test:unit         # unit + web only, no database (this is what the pre-c
 npm run test:integration  # API against a real Postgres
 ```
 
-180+ tests. The main areas are:
+210+ tests. The main areas are:
 
 - **Defect-type validation**: `apps/api/src/ai/parse-output.test.ts`. Valid answers, our label
   variants, and rejected cases: unknown categories, synonyms like "none", prose, prose-wrapped
@@ -190,7 +224,7 @@ apps/web (React)  ──HTTP /api──►  apps/api (Express)  ──►  Postg
                                      ├─ modules/    batches · predictions · inspections · dashboard
                                      │              (routes → service → Prisma)
                                      ├─ ai/         VisionModel (Mock | Gemini) → DefectClassifier → parseModelOutput
-                                     └─ storage/    StorageService (local disk; memory in tests)
+                                     └─ storage/    StorageService (local disk or S3; memory in tests)
 packages/shared: Zod enums/schemas + DTO types used by both sides
 ```
 
@@ -392,9 +426,10 @@ denominator shows "—", never 0% or NaN.
 
 - **Auth is demo-only**, as the brief allows. Anyone can send any seeded user's id. In
   production, `authenticate` would verify a JWT or SSO session, and the rest stays the same.
-- **Photos are stored on local disk**, which is fine for one server. Multiple instances would
-  need an S3 (or Postgres) `StorageService` implementation, and the interface is already in
-  place.
+- **Photos default to local disk**, which is fine for one server. With `STORAGE_DRIVER=s3` they
+  go to a private bucket instead, which multiple instances can share. Photos are always served
+  through the API (which checks the user), not through presigned URLs, so every image passes
+  through the server.
 - **Abandoned predictions are kept.** If an engineer uploads a photo and never saves, the
   prediction and photo stay. That's useful for measuring AI behaviour, but there's no cleanup
   job.

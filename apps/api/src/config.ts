@@ -6,7 +6,16 @@ const ConfigSchema = z
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     PORT: z.coerce.number().int().positive().default(3000),
     DATABASE_URL: z.url(),
+    // Where photos go: "local" (UPLOAD_DIR on disk) or "s3" (a private bucket).
+    STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
     UPLOAD_DIR: z.string().min(1).default('./uploads'),
+    S3_BUCKET: z.string().optional(),
+    // Must end with "/" (or be empty) so keys stay under one folder.
+    S3_PREFIX: z
+      .string()
+      .regex(/^([a-z0-9-]+\/)*$/, 'must be empty or end with "/"')
+      .default('photos/'),
+    AWS_REGION: z.string().optional(),
     AI_PROVIDER: z.enum(['mock', 'gemini']).default('mock'),
     GEMINI_API_KEY: z.string().optional(),
     // Pinned (not a "latest" alias) so behaviour doesn't change under us. See README for why.
@@ -21,6 +30,17 @@ const ConfigSchema = z
     PREDICTIONS_PER_HOUR: z.coerce.number().int().positive().default(60),
   })
   .superRefine((cfg, ctx) => {
+    if (cfg.STORAGE_DRIVER === 's3') {
+      for (const key of ['S3_BUCKET', 'AWS_REGION'] as const) {
+        if (!cfg[key]) {
+          ctx.addIssue({
+            code: 'custom',
+            path: [key],
+            message: 'is required when STORAGE_DRIVER=s3',
+          });
+        }
+      }
+    }
     if (cfg.AI_PROVIDER === 'gemini' && !cfg.GEMINI_API_KEY) {
       ctx.addIssue({
         code: 'custom',

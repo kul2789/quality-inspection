@@ -19,3 +19,30 @@ describe('loadConfig', () => {
     );
   });
 });
+
+describe('loadConfig: photo storage', () => {
+  it('defaults to local disk under ./uploads', () => {
+    expect(loadConfig(base)).toMatchObject({ STORAGE_DRIVER: 'local', UPLOAD_DIR: './uploads' });
+  });
+
+  it('requires S3_BUCKET and AWS_REGION for s3', () => {
+    expect(() => loadConfig({ ...base, STORAGE_DRIVER: 's3' })).toThrow(
+      /S3_BUCKET[\s\S]*AWS_REGION/,
+    );
+    expect(
+      loadConfig({ ...base, STORAGE_DRIVER: 's3', S3_BUCKET: 'b', AWS_REGION: 'ap-south-1' }),
+    ).toMatchObject({ STORAGE_DRIVER: 's3', S3_BUCKET: 'b', S3_PREFIX: 'photos/' });
+  });
+
+  it.each(['photos', '/photos/', '../x/'])('rejects the S3_PREFIX %j', (prefix) => {
+    expect(() =>
+      loadConfig({
+        ...base,
+        STORAGE_DRIVER: 's3',
+        S3_BUCKET: 'b',
+        AWS_REGION: 'ap-south-1',
+        S3_PREFIX: prefix,
+      }),
+    ).toThrow(/S3_PREFIX/);
+  });
+});

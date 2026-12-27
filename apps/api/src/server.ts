@@ -3,7 +3,7 @@ import { createApp } from './app.js';
 import { loadConfig, loadDotEnv } from './config.js';
 import { createPrisma } from './db/client.js';
 import { logger } from './lib/logger.js';
-import { LocalStorageService } from './storage/local-storage.js';
+import { createStorage } from './storage/index.js';
 
 loadDotEnv();
 const config = loadConfig();
@@ -14,7 +14,7 @@ const app = createApp({
   prisma,
   logger,
   classifier,
-  storage: new LocalStorageService(config.UPLOAD_DIR),
+  storage: createStorage(config),
   predictionsPerHour: config.PREDICTIONS_PER_HOUR,
 });
 
@@ -23,6 +23,7 @@ const server = app.listen(config.PORT, () => {
     {
       port: config.PORT,
       aiProvider: config.AI_PROVIDER,
+      storage: config.STORAGE_DRIVER,
       ...(config.AI_PROVIDER === 'gemini' ? { model: config.GEMINI_MODEL } : {}),
     },
     'API listening',
