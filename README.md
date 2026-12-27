@@ -277,7 +277,8 @@ erDiagram
 
 **Indexes** (besides the PKs and the unique keys `batches.code` and
 `inspections.ai_prediction_id`): `inspections(batch_id)`, `inspections(final_defect_type)` and
-`inspections(inspected_at DESC)`. These serve the list filters and the newest-first ordering.
+`inspections(inspected_at DESC)` serve the list filters and the newest-first ordering, and
+`ai_predictions(created_by, created_at DESC)` serves the per-user rate limit.
 
 In short:
 
@@ -380,8 +381,12 @@ denominator shows "—", never 0% or NaN.
 - **AI:** output is constrained to the taxonomy. The prompt tells the model to ignore text
   inside the image, and the sample prompt-injection image was still classified correctly. That
   can't be guaranteed, which is why a human confirms every result.
-- **Abuse limits:** 60 AI calls per user per hour, a 100 KB JSON body limit, and `helmet`
-  security headers. Request logs use an allowlist (method, URL, status), so headers such as cookies, the auth header and API keys never reach the logs.
+- **Abuse limits:** 60 AI calls per user per hour (`PREDICTIONS_PER_HOUR`), a 100 KB JSON
+  body limit, and `helmet` security headers. The AI limit is backed by Postgres: before calling
+  the AI, `POST /api/predictions` counts the user's `ai_predictions` rows from the last hour.
+  Every AI attempt already writes one row (failures included), so no extra table is needed, and
+  the limit holds across restarts and multiple instances. The check runs before the upload is
+  parsed, so a limited request (429 `RATE_LIMITED`) never stores a photo or calls the AI. Request logs use an allowlist (method, URL, status), so headers such as cookies, the auth header and API keys never reach the logs.
 
 ## Known limitations and shortcuts
 
@@ -393,7 +398,11 @@ denominator shows "—", never 0% or NaN.
 - **Abandoned predictions are kept.** If an engineer uploads a photo and never saves, the
   prediction and photo stay. That's useful for measuring AI behaviour, but there's no cleanup
   job.
-- The **rate limiter** uses in-memory storage, so it is per process and resets on restart.
+- The **rate limit can be slightly exceeded under concurrency.** The count and the insert are
+  not atomic, so a few requests from the same user arriving at the same moment can all see a
+  count just under the limit and all pass. That's acceptable for protecting an AI quota; a
+  strict limit would need a per-user advisory lock or a counter row. It is a sliding one-hour
+  window, and there is no `Retry-After` header.
 - **Batches are seeded.** There is no batch management UI, which is out of scope per the brief.
 - Inspections can't be **edited or deleted**, and there is one defect per photo.
 - **Confidence** is self-reported by the model and not calibrated.

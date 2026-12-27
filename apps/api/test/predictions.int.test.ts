@@ -1,9 +1,12 @@
 import { MAX_IMAGE_BYTES } from '@qi/shared';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DefectClassifier } from '../src/ai/defect-classifier.js';
+import { rateLimited } from '../src/modules/predictions/prediction-rate-limit.js';
 import {
   createTestContext,
   ENGINEER,
   JPEG_HEADER,
+  OTHER_ENGINEER,
   PNG_1PX,
   resetDatabase,
   SUPERVISOR,
@@ -126,17 +129,93 @@ describe('POST /api/predictions', () => {
   });
 });
 
-describe('rate limiting', () => {
-  it('caps AI calls per user per hour', async () => {
-    const limited = createTestContext({ predictionsPerHour: 2 });
+describe('rate limiting (Postgres-backed, counts ai_predictions in the last hour)', () => {
+  const LIMIT = 60;
+
+  /** Inserts `count` predictions for `user`, `minutesAgo` in the past, without calling the AI. */
+  const insertPredictions = (count: number, minutesAgo: number, user: { id: string } = ENGINEER) =>
+    ctx.prisma.aiPrediction.createMany({
+      data: Array.from({ length: count }, (_, i) => ({
+        imageRef: `seeded-${minutesAgo}-${i}`,
+        provider: 'mock',
+        model: 'mock-v1',
+        status: 'error' as const,
+        latencyMs: 1,
+        createdById: user.id,
+        createdAt: new Date(Date.now() - minutesAgo * 60_000),
+      })),
+    });
+
+  it('returns 429 on the 61st call in an hour, without calling the AI or storing the photo', async () => {
+    const limited = createTestContext({ predictionsPerHour: LIMIT });
+    const classify = vi.spyOn(DefectClassifier.prototype, 'classify');
     const send = () =>
       limited.as(ENGINEER).post('/api/predictions').attach('image', PNG_1PX, 'dent.png');
 
-    expect((await send()).status).toBe(201);
-    expect((await send()).status).toBe(201);
-    const third = await send();
-    expect(third.status).toBe(429);
-    expect(third.body.error.code).toBe('RATE_LIMITED');
+    for (let i = 1; i <= LIMIT; i++) {
+      const res = await send();
+      expect(res.status, `call ${i}`).toBe(201);
+    }
+    expect(classify).toHaveBeenCalledTimes(LIMIT);
+    expect(limited.storage.files.size).toBe(LIMIT);
+
+    const res = await send();
+    expect(res.status).toBe(429);
+    expect(res.body).toEqual({
+      error: { code: 'RATE_LIMITED', message: 'Too many uploads, please try again later' },
+    });
+    expect(classify).toHaveBeenCalledTimes(LIMIT);
+    expect(limited.storage.files.size).toBe(LIMIT);
+    expect(await ctx.prisma.aiPrediction.count()).toBe(LIMIT);
+
+    classify.mockRestore();
+  });
+
+  it('does not count calls older than one hour', async () => {
+    const limited = createTestContext({ predictionsPerHour: LIMIT });
+    await insertPredictions(LIMIT, 61);
+
+    const res = await limited
+      .as(ENGINEER)
+      .post('/api/predictions')
+      .attach('image', PNG_1PX, 'x.png');
+    expect(res.status).toBe(201);
+  });
+
+  it('counts calls from just under an hour ago', async () => {
+    const limited = createTestContext({ predictionsPerHour: LIMIT });
+    await insertPredictions(LIMIT, 59);
+
+    const res = await limited
+      .as(ENGINEER)
+      .post('/api/predictions')
+      .attach('image', PNG_1PX, 'x.png');
+    expect(res.status).toBe(429);
+  });
+
+  it("does not count another user's calls", async () => {
+    const limited = createTestContext({ predictionsPerHour: LIMIT });
+    await insertPredictions(LIMIT, 5, OTHER_ENGINEER);
+
+    const res = await limited
+      .as(ENGINEER)
+      .post('/api/predictions')
+      .attach('image', PNG_1PX, 'x.png');
+    expect(res.status).toBe(201);
+  });
+
+  it('uses an injected limiter when createApp() is given one', async () => {
+    const limiter = vi.fn(async () => {
+      throw rateLimited();
+    });
+    const limited = createTestContext({ predictionRateLimiter: limiter });
+
+    const res = await limited
+      .as(ENGINEER)
+      .post('/api/predictions')
+      .attach('image', PNG_1PX, 'x.png');
+    expect(res.status).toBe(429);
+    expect(limiter).toHaveBeenCalledExactlyOnceWith(ENGINEER.id);
   });
 });
 

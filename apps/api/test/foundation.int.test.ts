@@ -65,3 +65,27 @@ describe('unknown routes', () => {
     expect(res.body).toEqual({ error: { code: 'NOT_FOUND', message: expect.any(String) } });
   });
 });
+
+describe('database timestamps', () => {
+  // Regression: without a UTC session, a non-UTC Postgres (e.g. IST) stored every
+  // Prisma-written timestamp shifted by the UTC offset, which broke the rate limit.
+  it('stores created_at in the same clock as now(), whatever the server time zone', async () => {
+    const row = await ctx.prisma.aiPrediction.create({
+      data: {
+        imageRef: 'tz-check',
+        provider: 'mock',
+        model: 'mock-v1',
+        status: 'error',
+        latencyMs: 1,
+        createdById: ENGINEER.id,
+      },
+    });
+    const [db] = await ctx.prisma.$queryRaw<[{ tz: string; driftSeconds: number }]>`
+      SELECT current_setting('TimeZone') AS tz,
+             abs(extract(epoch FROM now() - created_at))::int AS "driftSeconds"
+      FROM ai_predictions WHERE id = ${row.id}::uuid`;
+
+    expect(db.tz).toBe('UTC');
+    expect(db.driftSeconds).toBeLessThan(5);
+  });
+});

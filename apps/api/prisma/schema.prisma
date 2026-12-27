@@ -74,6 +74,8 @@ model AiPrediction {
   createdBy  User        @relation(fields: [createdById], references: [id])
   inspection Inspection?
 
+  /// Per-user rate limit: "this user's calls in the last hour"
+  @@index([createdById, createdAt(sort: Desc)])
   @@map("ai_predictions")
 }
 

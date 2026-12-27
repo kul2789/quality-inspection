@@ -1,29 +1,25 @@
-import { Router } from 'express';
-import { rateLimit } from 'express-rate-limit';
+import { Router, type RequestHandler } from 'express';
 import { z } from 'zod';
 import { currentUser, requireRole } from '../../http/auth.js';
-import { AppError, notFound } from '../../http/errors.js';
+import { notFound } from '../../http/errors.js';
 import { imageUpload } from '../../http/upload.js';
+import type { PredictionRateLimiter } from './prediction-rate-limit.js';
 import type { PredictionsService } from './predictions.service.js';
 
 export function predictionsRouter(
   service: PredictionsService,
-  options: { predictionsPerHour: number },
+  rateLimiter: PredictionRateLimiter,
 ): Router {
   const router = Router();
 
-  // Protects the AI provider's quota from a single user hammering the upload.
-  const limiter = rateLimit({
-    windowMs: 60 * 60 * 1000,
-    limit: options.predictionsPerHour,
-    standardHeaders: 'draft-8',
-    legacyHeaders: false,
-    keyGenerator: (req) => currentUser(req).id,
-    handler: (_req, _res, next) =>
-      next(new AppError(429, 'RATE_LIMITED', 'Too many uploads, please try again later')),
-  });
+  // Protects the AI provider's quota. Runs before the upload is parsed, so a limited
+  // request never stores a photo or calls the AI.
+  const limitAiCalls: RequestHandler = async (req, _res, next) => {
+    await rateLimiter(currentUser(req).id);
+    next();
+  };
 
-  router.post('/', requireRole('QUALITY_ENGINEER'), limiter, imageUpload, async (req, res) => {
+  router.post('/', requireRole('QUALITY_ENGINEER'), limitAiCalls, imageUpload, async (req, res) => {
     const prediction = await service.create(currentUser(req), req.file!);
     res.status(201).json(prediction);
   });
