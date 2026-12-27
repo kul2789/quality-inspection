@@ -210,6 +210,77 @@ POST /api/inspections   load own prediction → copy AI suggestion → derive wa
 
 ## Data model
 
+The schema is in [`apps/api/prisma/schema.prisma`](apps/api/prisma/schema.prisma). The SQL,
+including the hand-written CHECK constraints, is in
+[`apps/api/prisma/migrations/20261226154359_init/migration.sql`](apps/api/prisma/migrations/20261226154359_init/migration.sql).
+
+```mermaid
+erDiagram
+    users ||--o{ ai_predictions : "creates (created_by)"
+    users ||--o{ inspections : "inspects (inspector_id)"
+    batches ||--o{ inspections : "contains (batch_id)"
+    ai_predictions ||--o| inspections : "decided by (ai_prediction_id UNIQUE)"
+
+    users {
+        uuid id PK
+        string name
+        Role role
+    }
+    batches {
+        uuid id PK
+        string code UK
+        string product_name
+        string production_line
+        timestamptz created_at
+    }
+    ai_predictions {
+        uuid id PK
+        string image_ref "StorageService key"
+        string provider
+        string model
+        PredictionStatus status
+        DefectType parsed_defect_type "NULL unless success"
+        float confidence "0..1"
+        jsonb raw_response "never returned by the API"
+        string error_message
+        int latency_ms
+        uuid created_by FK
+        timestamptz created_at
+    }
+    inspections {
+        uuid id PK
+        uuid batch_id FK
+        uuid ai_prediction_id FK,UK
+        DefectType ai_suggested_defect_type "NULL when the AI failed"
+        DefectType final_defect_type
+        boolean was_overridden "NULL when no AI suggestion"
+        varchar comments "max 1000"
+        uuid inspector_id FK
+        timestamptz inspected_at
+    }
+```
+
+- **users → ai_predictions** (1:N): every AI call records who made it, failed calls included.
+- **users → inspections** (1:N): the engineer who made the final decision.
+- **batches → inspections** (1:N): each inspection belongs to one batch.
+- **ai_predictions → inspections** (1:0..1): a prediction gets at most one final decision,
+  enforced by `UNIQUE(ai_prediction_id)`. A prediction with no inspection is an upload the
+  engineer never confirmed.
+
+**Enums**
+
+| Enum               | Values                                                             |
+| ------------------ | ------------------------------------------------------------------ |
+| `Role`             | `QUALITY_ENGINEER`, `SUPERVISOR`                                   |
+| `DefectType`       | `SCRATCH`, `DENT`, `PAINT_ISSUE`, `MISSING_COMPONENT`, `NO_DEFECT` |
+| `PredictionStatus` | `success`, `invalid_output`, `error`                               |
+
+**Indexes** (besides the PKs and the unique keys `batches.code` and
+`inspections.ai_prediction_id`): `inspections(batch_id)`, `inspections(final_defect_type)` and
+`inspections(inspected_at DESC)`. These serve the list filters and the newest-first ordering.
+
+In short:
+
 ```
 users(id, name, role)                              batches(id, code UNIQUE, product_name, production_line)
 ai_predictions(id, image_ref, provider, model, status, parsed_defect_type, confidence,
