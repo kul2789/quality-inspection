@@ -10,6 +10,10 @@ top of that.
 Vite + TanStack Query · Zod · Google Gemini (`gemini-3.5-flash-lite`) · Vitest + Supertest +
 Testing Library.
 
+**Live demo:** https://qi.websndev.com — pick a user at the top right (any seeded user; auth is
+demo-only). It runs the real Gemini model, with photos in S3 and the database on Neon Postgres,
+and AI calls are capped at 60 per user per hour.
+
 ---
 
 ## Contents
