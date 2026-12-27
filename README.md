@@ -12,13 +12,14 @@ Testing Library.
 
 **Live demo:** https://qi.websndev.com — pick a user at the top right (any seeded user; auth is
 demo-only). It runs the real Gemini model, with photos in S3 and the database on Neon Postgres,
-and AI calls are capped at 60 per user per hour.
+and AI calls are capped at 60 per user per hour. See
+[how it is hosted](#how-the-live-demo-is-hosted).
 
 ---
 
 ## Contents
 
-- [Setup and run](#setup-and-run)
+- [Setup and run](#setup-and-run) · [How the live demo is hosted](#how-the-live-demo-is-hosted)
 - [Using the real AI model](#using-the-real-ai-model) · [Model choice and cost](#model-choice-and-cost)
 - [Trying it out](#trying-it-out)
 - [Tests](#tests)
@@ -70,6 +71,31 @@ no API key is needed to try it (see [Using the real AI model](#using-the-real-ai
 
 Config is validated with Zod at startup. A missing or invalid value stops the server with a
 readable message instead of failing later.
+
+### How the live demo is hosted
+
+```
+Browser ──HTTPS──▶ Nginx (TLS via Let's Encrypt) on AWS EC2, ap-south-1 (Mumbai)
+                     └─▶ Node 24 + Express on 127.0.0.1:3100 (PM2, unprivileged user)
+                           ├─▶ Neon Postgres (pooled connection, TLS)
+                           ├─▶ Private S3 bucket for photos (EC2 IAM role, no access keys)
+                           └─▶ Google Gemini API
+```
+
+- **One process, one origin.** Express serves both `/api` and the built React app, so there
+  is no CORS and nothing else to host. The port is bound to loopback; only Nginx is public.
+- **Database:** [Neon](https://neon.tech) serverless Postgres. The app uses the pooled URL;
+  migrations run over the direct URL.
+- **Photos:** a private S3 bucket in the same region (public access blocked, SSE-S3). The
+  instance's IAM role allows only `GetObject`/`PutObject` on the photo prefix, so no AWS
+  keys exist anywhere. Browsers never get S3 URLs; photos are served through the API.
+- **Shared, small server.** The instance also runs other apps, so the build happens on the
+  developer machine (never on the server), the Node heap is capped at 256 MB, and PM2
+  restarts only this app. The app runs as a non-root user with its own Node binary.
+- **Deploys:** `scripts/deploy.sh` (below) uploads a release, switches a symlink and checks
+  `/api/health`, rolling back automatically if the check fails.
+- **Secrets** (database URL, Gemini key) live only in a `600`-mode `.env` on the server.
+  The server address, bucket name and account details are not in this repository.
 
 ### Running in production
 
