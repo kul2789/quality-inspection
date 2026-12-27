@@ -89,3 +89,39 @@ describe('database timestamps', () => {
     expect(db.driftSeconds).toBeLessThan(5);
   });
 });
+
+describe('security headers', () => {
+  it("allows blob: images (photo previews) and nothing else outside 'self'", async () => {
+    const res = await supertest(ctx.app).get('/api/health');
+    const csp = res.headers['content-security-policy'] as string;
+    expect(csp).toContain("img-src 'self' data: blob:");
+    expect(csp).toContain("default-src 'self'");
+    expect(csp).toContain("script-src 'self'");
+  });
+});
+
+describe('serving the built web app (production)', () => {
+  it('serves index.html for client routes while /api keeps working', async () => {
+    const { mkdtemp, mkdir, writeFile, rm } = await import('node:fs/promises');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const dir = await mkdtemp(join(tmpdir(), 'qi-dist-'));
+    await mkdir(join(dir, 'assets'));
+    await writeFile(join(dir, 'index.html'), '<div id="root"></div>');
+    try {
+      const web = createTestContext({ webDistDir: dir });
+      const page = await supertest(web.app).get('/dashboard');
+      expect(page.status).toBe(200);
+      expect(page.text).toContain('id="root"');
+
+      const users = await supertest(web.app).get('/api/users');
+      expect(users.status).toBe(200);
+      expect(Array.isArray(users.body)).toBe(true);
+
+      // /api routes still require a user; the web fallback never swallows them.
+      expect((await supertest(web.app).get('/api/batches')).status).toBe(401);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});

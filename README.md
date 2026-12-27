@@ -60,9 +60,31 @@ no API key is needed to try it (see [Using the real AI model](#using-the-real-ai
 | `S3_BUCKET`            | (required for `s3`)     | Private bucket for photos                                 |
 | `AWS_REGION`           | (required for `s3`)     | The bucket's region, e.g. `ap-south-1`                    |
 | `S3_PREFIX`            | `photos/`               | Objects are stored as `<prefix><uuid>.<ext>`              |
+| `HOST`                 | `0.0.0.0`               | Interface to listen on; `127.0.0.1` behind a local proxy  |
+| `WEB_DIST_DIR`         | (unset)                 | Built web app to serve from the API (production)          |
+| `TRUST_PROXY`          | (unset)                 | Express `trust proxy`, e.g. `loopback` behind Nginx       |
 
 Config is validated with Zod at startup. A missing or invalid value stops the server with a
 readable message instead of failing later.
+
+### Running in production
+
+In production one Node process serves both the API and the built web app, so there is one
+port and one origin (no CORS):
+
+```bash
+npm ci && npm run build                     # build anywhere; the server only needs the output
+cd apps/api && npm run db:deploy            # apply migrations
+NODE_ENV=production HOST=127.0.0.1 PORT=3100 \
+  WEB_DIST_DIR=../web/dist TRUST_PROXY=loopback node dist/server.js
+```
+
+Put a reverse proxy (e.g. Nginx with TLS) in front, and allow request bodies a little over the
+5 MB photo limit (`client_max_body_size 6m`). Hashed files under `/assets` are cached for a
+year; `index.html` is never cached, so a new deploy shows up on the next page load. Any other
+GET outside `/api` returns `index.html` for client-side routes, and unknown `/api` paths still
+return JSON errors. The Content Security Policy allows only same-origin resources, plus `blob:`
+images for photo previews.
 
 ### Photo storage on S3 (optional)
 

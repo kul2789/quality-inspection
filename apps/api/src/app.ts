@@ -5,6 +5,7 @@ import type { DefectClassifier } from './ai/index.js';
 import type { PrismaClient } from './db/client.js';
 import { authenticate } from './http/auth.js';
 import { errorHandler, notFoundHandler } from './http/error-handler.js';
+import { webAppRouter } from './http/web-app.js';
 import { httpLogSerializers, type Logger } from './lib/logger.js';
 import { batchesRouter } from './modules/batches/batches.routes.js';
 import { dashboardRouter } from './modules/dashboard/dashboard.routes.js';
@@ -31,6 +32,10 @@ export interface AppDeps {
   predictionsPerHour: number;
   /** Replaces the default limiter, e.g. in tests. */
   predictionRateLimiter?: PredictionRateLimiter;
+  /** Built web app to serve (production). Omitted in dev, where Vite serves it. */
+  webDistDir?: string;
+  /** Express "trust proxy" setting, e.g. "loopback" behind a local Nginx. */
+  trustProxy?: string;
 }
 
 /** Builds the Express app from its dependencies, so tests can inject fakes (e.g. the AI). */
@@ -43,7 +48,15 @@ export function createApp(deps: AppDeps): Express {
 
   const app = express();
   app.disable('x-powered-by');
-  app.use(helmet());
+  if (deps.trustProxy) app.set('trust proxy', deps.trustProxy);
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        // Photo previews and the authenticated thumbnails are blob: URLs.
+        directives: { 'img-src': ["'self'", 'data:', 'blob:'] },
+      },
+    }),
+  );
   app.use(pinoHttp({ logger, serializers: httpLogSerializers }));
   app.use(express.json({ limit: '100kb' }));
 
@@ -58,6 +71,8 @@ export function createApp(deps: AppDeps): Express {
 
   app.use('/api/inspections', inspectionsRouter(new InspectionsService(prisma)));
   app.use('/api/dashboard', dashboardRouter(new DashboardService(prisma)));
+
+  if (deps.webDistDir) app.use(webAppRouter(deps.webDistDir));
 
   app.use(notFoundHandler);
   app.use(errorHandler(logger));

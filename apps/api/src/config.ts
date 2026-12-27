@@ -5,6 +5,12 @@ const ConfigSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     PORT: z.coerce.number().int().positive().default(3000),
+    // Interface to listen on. Use 127.0.0.1 behind a local reverse proxy.
+    HOST: z.string().min(1).default('0.0.0.0'),
+    // Built web app (apps/web/dist) to serve from the API in production. Unset in dev.
+    WEB_DIST_DIR: z.string().min(1).optional(),
+    // Express "trust proxy", e.g. "loopback" when Nginx runs on the same machine.
+    TRUST_PROXY: z.string().min(1).optional(),
     DATABASE_URL: z.url(),
     // Where photos go: "local" (UPLOAD_DIR on disk) or "s3" (a private bucket).
     STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),

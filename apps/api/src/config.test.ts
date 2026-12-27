@@ -46,3 +46,23 @@ describe('loadConfig: photo storage', () => {
     ).toThrow(/S3_PREFIX/);
   });
 });
+
+describe('loadConfig: production serving', () => {
+  it('listens on all interfaces and serves no web app by default', () => {
+    const cfg = loadConfig(base);
+    expect(cfg.HOST).toBe('0.0.0.0');
+    expect(cfg.WEB_DIST_DIR).toBeUndefined();
+    expect(cfg.TRUST_PROXY).toBeUndefined();
+  });
+
+  it('reads HOST, WEB_DIST_DIR and TRUST_PROXY', () => {
+    expect(
+      loadConfig({
+        ...base,
+        HOST: '127.0.0.1',
+        WEB_DIST_DIR: '../web/dist',
+        TRUST_PROXY: 'loopback',
+      }),
+    ).toMatchObject({ HOST: '127.0.0.1', WEB_DIST_DIR: '../web/dist', TRUST_PROXY: 'loopback' });
+  });
+});

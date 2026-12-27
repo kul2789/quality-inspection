@@ -16,12 +16,16 @@ const app = createApp({
   classifier,
   storage: createStorage(config),
   predictionsPerHour: config.PREDICTIONS_PER_HOUR,
+  webDistDir: config.WEB_DIST_DIR,
+  trustProxy: config.TRUST_PROXY,
 });
 
-const server = app.listen(config.PORT, () => {
+const server = app.listen(config.PORT, config.HOST, () => {
   logger.info(
     {
+      host: config.HOST,
       port: config.PORT,
+      servesWeb: Boolean(config.WEB_DIST_DIR),
       aiProvider: config.AI_PROVIDER,
       storage: config.STORAGE_DRIVER,
       ...(config.AI_PROVIDER === 'gemini' ? { model: config.GEMINI_MODEL } : {}),
