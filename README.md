@@ -86,6 +86,37 @@ GET outside `/api` returns `index.html` for client-side routes, and unknown `/ap
 return JSON errors. The Content Security Policy allows only same-origin resources, plus `blob:`
 images for photo previews.
 
+### Deploying to a server
+
+`scripts/deploy.sh` deploys to one Linux server over SSH. The build runs on the deploying
+machine, never on the server, so a small server that also runs other apps is never put under
+build-time memory pressure. Settings go in `scripts/deploy.env` (git-ignored, see
+`scripts/deploy.env.example`).
+
+```bash
+scripts/deploy.sh setup      # once: folders, a pinned Node (checksum-verified), shared/.env template
+scripts/deploy.sh            # checks + build + upload + install + switch + restart + health check
+scripts/deploy.sh rollback   # back to the previous release
+scripts/deploy.sh status     # live release, PM2 state, memory, health
+```
+
+On the server (`DEPLOY_DIR`, default `/home/ubuntu/app/qi`):
+
+```
+releases/<date>-<sha>/   one folder per deploy (the newest 3 are kept)
+current -> releases/…    what PM2 runs; switched atomically
+shared/.env              secrets and site settings, mode 600, never touched by a deploy
+node/                    the app's own Node, separate from any system Node
+logs/
+```
+
+A deploy installs production dependencies only (`npm ci --omit=dev --ignore-scripts`), switches
+`current`, restarts only this PM2 app and polls `/api/health`. If the health check fails, it
+switches back to the previous release. The PM2 definition is `deploy/ecosystem.config.cjs`: the
+app runs as an unprivileged user, with a 256 MB heap cap and a 300 MB restart limit. Migrations
+are run from the deploying machine (`npm run db:deploy -w @qi/api` against the production
+database), so the server needs no Prisma CLI.
+
 ### Photo storage on S3 (optional)
 
 Photos go through a `StorageService` interface, and the database stores only the key
